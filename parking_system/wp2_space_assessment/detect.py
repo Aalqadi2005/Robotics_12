@@ -3,7 +3,7 @@ import math
 import numpy as np
 
 from ..common.geometry import compose, to_world, wrap
-from .bay import Bay
+from .bay import Bay, Decision
 
 
 def row_line(grid, frame, side, x_range=(-4.0, 16.0), reach=9.0):
@@ -45,7 +45,7 @@ def detect(grid, pose, aisle_yaw, vehicle, cfg):
             xc = (run[0] + run[-1])/2
             if width < needed:
                 bay = Bay(mouth=_bay_frame(frame, side, row, xc)[:2] + (frame[2],), side=side,
-                          goal=None, decision="reject_too_narrow",
+                          goal=None, decision=Decision.REJECT_TOO_NARROW,
                           detail={"opening_m": round(width, 2), "needed_m": round(needed, 2)},
                           width=width)
                 found.append(bay)
@@ -59,7 +59,7 @@ def detect(grid, pose, aisle_yaw, vehicle, cfg):
             bay = _make_bay(frame, side, row, xc, depth, vehicle, cfg)
             bay.width, bay.depth = width, depth
             if depth < vehicle.length + cfg["rear_clearance_m"] - cfg["max_protrusion_m"]:
-                bay.goal, bay.decision = None, "reject_obstructed"
+                bay.goal, bay.decision = None, Decision.REJECT_OBSTRUCTED
                 bay.detail = {"final_pose_only": "reject", "free_depth_m": round(depth, 2)}
             found.append(bay)
     return found
