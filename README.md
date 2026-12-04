@@ -2,10 +2,15 @@
 
 ROS 2 Jazzy · Gazebo Harmonic · AgileX LIMO (Ackermann steering, 360° lidar, two near-ground lidars, odometry, contact sensor)
 
+**WP1 progress:** Added the LIMO sensor and steering setup, six parking test bays and simulation checks.
+
 ## Setup
 
-Enter the ROS environment:
-`toolbox enter jazzy && cd ~/Downloads/IR_Group12_Fallback && source /opt/ros/jazzy/setup.bash`
+From the root of this checkout in a ROS 2 Jazzy environment with Gazebo Harmonic, run:
+
+```bash
+source /opt/ros/jazzy/setup.bash
+```
 
 ## Run
 
@@ -18,8 +23,7 @@ Open with RViz:
 Run headless:
 `bash run_sim.sh gui:=false`
 
-Start the robot just before a test bay (s1–s6):
-`bash run_sim.sh case:=s3`
+To start beside a specific bay, use its command in **Test bays** below.
 
 Start the robot elsewhere (x, y, yaw in degrees):
 `bash run_sim.sh start:=-20,-6.65,0`
@@ -46,11 +50,13 @@ Black Gazebo window:
 
 ## Test bays
 
-| Bay | Test | Expected |
-| --- | --- | --- |
-| S1 | 2.6 m gap | REJECT |
-| S2 | 2.8 m gap | ACCEPT |
-| S3 | Aisle obstacle leaves 3.0 m in front of the bay | REJECT |
-| S4 | Neighbour protrudes 1.5 m | ACCEPT |
-| S5 | Neighbours angled 20° inward | REJECT |
-| S6 | Neighbours staggered +0.7 m / −0.4 m | ACCEPT |
+Each command starts the robot beside the selected bay in the same parking lot. The expected decision is the scenario design target. Stop the current simulation with Ctrl+C before starting another.
+
+| Bay | Test | Expected | Run from the repository root |
+| --- | --- | --- | --- |
+| S1 | 2.6 m gap | REJECT | `bash run_sim.sh case:=s1` |
+| S2 | 2.8 m gap | ACCEPT | `bash run_sim.sh case:=s2` |
+| S3 | Aisle obstacle leaves 3.0 m in front of the bay | REJECT | `bash run_sim.sh case:=s3` |
+| S4 | Neighbour protrudes 1.5 m | ACCEPT | `bash run_sim.sh case:=s4` |
+| S5 | Neighbours angled 20° inward | REJECT | `bash run_sim.sh case:=s5` |
+| S6 | Neighbours staggered +0.7 m / −0.4 m | ACCEPT | `bash run_sim.sh case:=s6` |
