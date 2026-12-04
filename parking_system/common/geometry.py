@@ -41,15 +41,20 @@ class Vehicle:
     half_width: float
     wheelbase: float
     max_steer: float
+    steered_half_width: float
 
     @classmethod
     def load(cls, path=None):
-        """Body extent relative to the rear axle, from the robot description in config/limo.json."""
+        """Body extent relative to the rear axle, from the robot description in config/limo.json.
+
+        half_width is the body; steered_half_width also covers the front tyres at full steer.
+        """
         robot = json.loads(Path(path or Path(__file__).resolve().parents[2]/"config/limo.json").read_text())
         length, width = robot["footprint_size_m"]
         centre, axle = robot["footprint_center_offset_m"][0], robot["rear_axle_offset_m"][0]
         return cls(rear=axle - (centre - length/2), front=centre + length/2 - axle, half_width=width/2,
-                   wheelbase=robot["wheelbase_m"], max_steer=robot["steering_limit_rad"])
+                   wheelbase=robot["wheelbase_m"], max_steer=robot["steering_limit_rad"],
+                   steered_half_width=robot["steered_envelope_width_m"]/2)
 
     @property
     def length(self):

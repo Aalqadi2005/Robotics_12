@@ -3,6 +3,7 @@ import math
 import numpy as np
 
 from ..common.geometry import compose, to_world, wrap
+from .assessment import needed_width
 from .bay import Bay, Decision
 
 
@@ -20,7 +21,7 @@ def row_line(grid, frame, side, x_range=(-4.0, 16.0), reach=9.0):
 
 def detect(grid, pose, aisle_yaw, vehicle, cfg):
     frame = (pose[0], pose[1], aisle_yaw)
-    needed = 2*vehicle.half_width + 2*cfg["side_margin_m"]
+    needed = needed_width(vehicle, cfg)
     lo, hi, step = -cfg["search_behind_m"], cfg["search_ahead_m"], 0.05
     xs = np.arange(lo, hi, step)
     found = []

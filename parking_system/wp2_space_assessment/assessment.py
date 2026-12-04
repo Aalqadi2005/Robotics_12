@@ -3,21 +3,31 @@ import numpy as np
 from ..common.geometry import to_world
 from .bay import Decision
 from .clearance import clearances
+from .footprint import final_pose_check
 
 
 def needed_width(vehicle, cfg):
-    return 2*vehicle.half_width + 2*cfg["side_margin_m"]
+    """Narrowest opening the robot can enter: the steered-tyre envelope plus a margin each side."""
+    return 2*vehicle.steered_half_width + 2*cfg["entry_margin_m"]
 
 
-def front_room(grid, bay, vehicle, reach):
-    """Free distance from the bay mouth straight out across the aisle, over the robot's width.
+def front_room(grid, bay, vehicle, reach, step=0.05):
+    """Known-free distance from the bay mouth straight out across the aisle, over the robot's width.
 
-    Returns reach when nothing is hit within it.
+    Stops at the first cell that is not known free. Returns (distance, seen): seen is False when an
+    unobserved cell ended it rather than an obstacle. Nothing within reach gives (reach, True).
     """
-    offsets = np.linspace(-vehicle.half_width, vehicle.half_width, 9)
+    offsets = np.linspace(-vehicle.steered_half_width, vehicle.steered_half_width, 9)
     starts = to_world(bay.mouth, np.column_stack((offsets, np.zeros_like(offsets))))
-    hits = [grid.ray(s, bay.goal[2], reach) for s in starts]
-    return min((h for h in hits if h is not None), default=reach)
+    s = np.arange(0.0, reach, step)
+    direction = np.array([np.cos(bay.goal[2]), np.sin(bay.goal[2])])
+    room, seen = reach, True
+    for start in starts:
+        occupied, free = grid.classify(start + s[:, None]*direction)
+        blocked = np.flatnonzero(~free)
+        if len(blocked) and s[blocked[0]] < room:
+            room, seen = float(s[blocked[0]]), bool(occupied[blocked[0]])
+    return room, seen
 
 
 def assess(grid, bay, vehicle, cfg):
@@ -29,13 +39,10 @@ def assess(grid, bay, vehicle, cfg):
     """
     if bay.goal is None:
         return bay.decision
-    m = cfg["side_margin_m"]
-    body = grid.rectangle(bay.goal, -vehicle.rear - m, vehicle.front,
-                          -vehicle.half_width - m, vehicle.half_width + m)
-    occupied, free = grid.summary(body)
-    room = front_room(grid, bay, vehicle, cfg["clearance_range_m"] + cfg["min_front_room_m"])
+    _, occupied, free = final_pose_check(grid, bay, vehicle, cfg)
+    room, seen = front_room(grid, bay, vehicle, cfg["clearance_range_m"] + cfg["min_front_room_m"])
     bay.detail.update(occupied_points=occupied, free_fraction=round(free, 3), width_m=round(bay.width, 2),
-                      needed_width_m=round(needed_width(vehicle, cfg), 2), front_room_m=round(room, 2),
+                      needed_width_m=round(needed_width(vehicle, cfg), 2), front_room_m=round(room, 2), front_room_seen=seen,
                       **clearances(grid, bay.goal, vehicle, cfg))
     if bay.width < needed_width(vehicle, cfg):
         bay.decision = Decision.REJECT_TOO_NARROW
@@ -44,7 +51,7 @@ def assess(grid, bay, vehicle, cfg):
     elif free < cfg["min_free_fraction"]:
         bay.decision = Decision.PENDING_UNOBSERVED
     elif room < cfg["min_front_room_m"]:
-        bay.decision = Decision.REJECT_NO_TURNING_ROOM
+        bay.decision = Decision.REJECT_NO_TURNING_ROOM if seen else Decision.PENDING_UNOBSERVED
     else:
         bay.decision = Decision.ACCEPT
     return bay.decision
