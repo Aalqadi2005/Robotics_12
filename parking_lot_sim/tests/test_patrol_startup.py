@@ -1,7 +1,6 @@
 """Startup regression using ROS-shaped stubs, without claiming a live ROS test."""
 
 import ast
-from collections import deque
 import copy
 import json
 import math
@@ -139,46 +138,7 @@ def load_node_class(filename, class_name):
 
 
 class StartupTests(unittest.TestCase):
-    def test_single_pass_searches_on_first_loop_and_keeps_two_lap_baseline(self):
-        initialize = load_node_class("parking_mission.py", "ParkingMission").initialize_course
-        config = ROOT/"config"
-        robot = json.loads((config/"limo.json").read_text())
-        course = json.loads((config/"patrol.json").read_text())
-        origin = patrol_route.Point(0, 0, 0, 0)
-        single = SimpleNamespace(single_pass=True, course=deque(), robot=robot, course_config=course,
-                                 event=lambda kind: None)
-        baseline = SimpleNamespace(single_pass=False, course=deque(), robot=robot, course_config=course)
-        for mission in (single, baseline):
-            initialize(mission, origin, (0, 0, 0))
-        self.assertEqual([leg[0] for leg in baseline.course][:4],
-                         ["mapping_entry", "mapping_loop", "return_home", "inspection_entry"])
-        self.assertTrue(all(phase == "single_pass_search" for phase, _, _ in single.course))
-        self.assertEqual([inspection[0]["id"] for _, _, inspection in single.course if inspection],
-                         [1, 2, 3, 4, 5, 5])
-        self.assertEqual(single.course[0][1][0], baseline.course[0][1][0])
-        self.assertEqual(single.course[-1][1][-1], baseline.course[1][1][-1])
 
-    def test_live_bay_rechecks_only_after_stopping_and_receiving_new_scans(self):
-        confirm = load_node_class("parking_mission.py", "ParkingMission").confirm_live_bay
-        point = patrol_route.Point(1, 0, 0, 0)
-        plan = [(-1, [point, point])]
-        calls = []
-        node = SimpleNamespace(
-            pending_bay=point, pending_stop_stamp=None, using_particle_pose=True, exploration=False,
-            scan_stamps={"main": 1.0, "front": 1.0, "rear": 1.0},
-            course=[("single_pass_search", [point]*5, None)], course_start=0,
-            follower=SimpleNamespace(index=2), publish=lambda: None, event=lambda *a, **k: None,
-            live_bay_plan=lambda *args: (point, plan), follow=lambda *args: calls.append(args))
-        confirm(node, point, 0.10, 2.0)
-        self.assertIsNone(node.pending_stop_stamp)
-        confirm(node, point, 0.0, 2.1)
-        node.scan_stamps.update(main=2.2, front=2.2)
-        confirm(node, point, 0.0, 2.2)
-        self.assertEqual(calls, [])
-        node.scan_stamps["rear"] = 2.25
-        confirm(node, point, 0.0, 2.3)
-        self.assertEqual(calls, [(point, plan[0][1], plan)])
-        self.assertIsNone(node.pending_bay)
 
     def test_exploration_rejects_a_bay_with_recent_motion_in_its_entrance(self):
         mission = load_node_class("parking_mission.py", "ParkingMission")
@@ -193,7 +153,7 @@ class StartupTests(unittest.TestCase):
             exploration_bay=bay, pending_bay=bay, pending_stop_stamp=2.0,
             using_particle_pose=True, survey_trace=[], snapshot=lambda _: object(),
             scan_stamps={"main": 2.1, "front": 2.1, "rear": 2.1},
-            settings={"single_pass_inspection_s": 2.0, "parking_clearance_m": 0.1,
+            settings={"bay_confirm_s": 2.0, "parking_clearance_m": 0.1,
                       "exploration_motion_memory_s": 14.0},
             footprint=SimpleNamespace(front=0.6, bounds=lambda *args, **kwargs: (-0.25, 0.6, 0.4)),
             motion_history=[(3.0, moving_point), (3.2, moving_point), (3.4, moving_point)],

@@ -30,7 +30,7 @@ cd parking_lot_sim
 bash run_autonomous.sh
 ```
 
-Use `bash run_autonomous.sh gui:=false rviz:=false` for a headless run. The historical workflows are available with `course_mode:=single_pass` and `course_mode:=two_lap`. The launcher prints the output directory. Press **Ctrl+C** to exit after the vehicle reports `parked`.
+Use `bash run_autonomous.sh gui:=false rviz:=false` for a headless run. The launcher prints the output directory. Press **Ctrl+C** to exit after the vehicle reports `parked`.
 
 ## Verify a run
 

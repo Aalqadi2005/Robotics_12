@@ -139,13 +139,10 @@ def evaluate_navigation(samples, events):
     }
 
 
-def evaluate_single_pass(run, result, events, samples, report, settings):
-    explore = result.get("course_mode") == "explore"
-    start_event = "exploration_started" if explore else "single_pass_started"
-    commit_event = "exploration_parking_committed" if explore else "single_pass_parking_committed"
-    start_records = [event for event in events if event["event"] == start_event]
+def evaluate_exploration(run, result, events, samples, report, settings):
+    start_records = [event for event in events if event["event"] == "exploration_started"]
     starts = [event["sim_s"] for event in start_records]
-    commits = [event for event in events if event["event"] == commit_event]
+    commits = [event for event in events if event["event"] == "exploration_parking_committed"]
     activated = [event["sim_s"] for event in events if event["event"] == "particle_pose_enabled_for_navigation"]
     seeded = [event["sim_s"] for event in events if event["event"] == "markov_initialized_particles"]
     still_since = float(result["sim_s"])-settings["standstill_s"]
@@ -162,9 +159,7 @@ def evaluate_single_pass(run, result, events, samples, report, settings):
                          and math.hypot(world.x-anchor.x, world.y-anchor.y) <= 0.07
                          for row, world in stationary))
     clearance = report["sampled_static_clearance_m"]
-    ordered = bool(len(starts) == 1 and commits and all(starts[0] <= event["sim_s"] for event in commits)
-                   and not any(event["event"] in ("return_home", "lap_one_complete", "inspection_entry")
-                               for event in events))
+    ordered = bool(len(starts) == 1 and commits and all(starts[0] <= event["sim_s"] for event in commits))
     particle_before_parking = bool(
         commits and seeded and activated
         and min(seeded) <= min(activated) <= commits[0]["sim_s"]
@@ -174,7 +169,7 @@ def evaluate_single_pass(run, result, events, samples, report, settings):
                          and row["phase"] == "executing_parking" and row["odom_v"]
                          and float(row["odom_v"]) < -0.05 for row, _ in samples)
     checks = {
-        ("committed_during_live_exploration" if explore else "committed_on_first_pass"): ordered,
+        "committed_during_live_exploration": ordered,
         "markov_seeded_particle_navigation_before_parking": particle_before_parking,
         "recorded_reverse_motion": reverse_moving,
         "parked_inside_reference_bay": (result["status"] == "parked"
@@ -187,41 +182,37 @@ def evaluate_single_pass(run, result, events, samples, report, settings):
         "recorded_clearance_without_contact": (not report["reported_chassis_contact"]
                                                and clearance is not None and clearance > 0),
     }
-    metrics = {}
-    if explore:
-        checks["started_without_map_or_route"] = (
-            len(start_records) == 1 and start_records[0].get("prior_map") is False
-            and start_records[0].get("predefined_route") is False)
-        shared_map = start_records and start_records[0].get("policy") == "shared_observed_map"
-        checks["used_sensor_generated_survey_path"] = any(
-            event["event"] in (("map_plan_requested",) if shared_map else ("local_survey_path", "executing_survey"))
-            and (not shared_map or event.get("task") == "survey") for event in events)
-        if shared_map:
-            checks["started_at_overview_entrance"] = report["started_at_overview_entrance"]
-            checks["parked_inside_reference_bay"] = report.get("matched_reference_zones") == ["S1"]
-            checks["no_complete_extra_circuit"] = report["route_angular_extent_deg"] < 360.0
-            checks["recorded_clearance_without_contact"] &= (
-                clearance is not None and clearance >= settings["runtime_clearance_m"])
-            checks["clear_of_entire_pedestrian_corridor"] = (
-                report["sampled_pedestrian_corridor_clearance_m"] is not None
-                and report["sampled_pedestrian_corridor_clearance_m"] > 0)
-        commit = commits[0]["sim_s"] if commits else None
-        start = starts[0] if starts else None
-        trace = [world for row, world in samples if start is not None and float(row["sim_s"]) >= start
-                 and (commit is None or float(row["sim_s"]) <= commit)]
-        metrics = {
-            "time_to_first_parking_commit_s": commit-start if start is not None and commit is not None else None,
-            "survey_distance_m": sum(math.hypot(b.x-a.x, b.y-a.y) for a, b in zip(trace, trace[1:])),
-            "survey_interruptions": sum(event["event"] == "execution_interrupted"
-                                        and event.get("task") == "survey" for event in events),
-            "candidate_confirmations": sum(event["event"] == "live_bay_candidate" for event in events),
-            "moving_obstacle_rejections": sum(event["event"] == "live_bay_rejected"
-                                              and event.get("reason") == "moving_obstacle_in_mouth"
-                                              for event in events),
-        }
-    return {"course_mode": result["course_mode"], "inspection_order": list(dict.fromkeys(
-                event["station"] for event in events if event["event"] == "inspection")),
-            "inspections": result["inspections"], "parking_station": result.get("parking_station"),
+    checks["started_without_map_or_route"] = (
+        len(start_records) == 1 and start_records[0].get("prior_map") is False
+        and start_records[0].get("predefined_route") is False)
+    shared_map = start_records and start_records[0].get("policy") == "shared_observed_map"
+    checks["used_sensor_generated_survey_path"] = any(
+        event["event"] in (("map_plan_requested",) if shared_map else ("local_survey_path", "executing_survey"))
+        and (not shared_map or event.get("task") == "survey") for event in events)
+    if shared_map:
+        checks["started_at_overview_entrance"] = report["started_at_overview_entrance"]
+        checks["parked_inside_reference_bay"] = report.get("matched_reference_zones") == ["S1"]
+        checks["no_complete_extra_circuit"] = report["route_angular_extent_deg"] < 360.0
+        checks["recorded_clearance_without_contact"] &= (
+            clearance is not None and clearance >= settings["runtime_clearance_m"])
+        checks["clear_of_entire_pedestrian_corridor"] = (
+            report["sampled_pedestrian_corridor_clearance_m"] is not None
+            and report["sampled_pedestrian_corridor_clearance_m"] > 0)
+    commit = commits[0]["sim_s"] if commits else None
+    start = starts[0] if starts else None
+    trace = [world for row, world in samples if start is not None and float(row["sim_s"]) >= start
+             and (commit is None or float(row["sim_s"]) <= commit)]
+    metrics = {
+        "time_to_first_parking_commit_s": commit-start if start is not None and commit is not None else None,
+        "survey_distance_m": sum(math.hypot(b.x-a.x, b.y-a.y) for a, b in zip(trace, trace[1:])),
+        "survey_interruptions": sum(event["event"] == "execution_interrupted"
+                                    and event.get("task") == "survey" for event in events),
+        "candidate_confirmations": sum(event["event"] == "live_bay_candidate" for event in events),
+        "moving_obstacle_rejections": sum(event["event"] == "live_bay_rejected"
+                                          and event.get("reason") == "moving_obstacle_in_mouth"
+                                          for event in events),
+    }
+    return {"course_mode": result["course_mode"],
             "first_commit_sim_s": commits[0]["sim_s"] if commits else None,
             **metrics, "checks": checks, "passed": all(checks.values())}
 
@@ -309,85 +300,13 @@ def evaluate(run, project):
     navigation = evaluate_navigation(samples, events)
     if navigation is not None:
         report["navigation_localization"] = navigation
-        phase_sets = {"single_pass": ("single_pass_search",), "explore": ("executing_survey",)}
-        phases = phase_sets.get(result.get("course_mode"), ("mapping_loop", "inspection_transit"))
         report["recorded_forward_speed_peaks_m_s"] = {
-            phase: max((float(row["odom_v"]) for row in rows if row["phase"] == phase), default=None)
-            for phase in phases
+            "executing_survey": max((float(row["odom_v"]) for row in rows if row["phase"] == "executing_survey"),
+                                    default=None)
         }
-    if result.get("course_mode") in ("single_pass", "explore"):
+    if result.get("course_mode") == "explore":
         settings = json.loads((project/"config/parking.json").read_text())
-        report["demonstration"] = evaluate_single_pass(run, result, events, samples, report, settings)
-    elif "first_lap_completed" in result:
-        numbered = result.get("inspection_schema") == "numbered"
-        # The original recordings store their scenario identifiers as colour names.
-        keys = ("1", "2", "3", "4", "5") if numbered else ("white", "blue", "red", "yellow", "green")
-        first, second, third, fourth, final = keys
-        lap = next((event for event in events if event["event"] == "lap_one_complete"), None)
-        inspections = [event for event in events if event["event"] == "inspection"]
-        stations = list(dict.fromkeys(event["station"] for event in inspections))
-        if lap:
-            _, returned = min(samples, key=lambda sample: abs(float(sample[0]["sim_s"])-lap["sim_s"]))
-            home_error = math.hypot(returned.x-initial_world.x, returned.y-initial_world.y)
-            home_heading_error = math.degrees(abs(wrap(returned.yaw-initial_world.yaw)))
-        else:
-            home_error = home_heading_error = None
-        parking = [event["sim_s"] for event in events if event["event"] == "executing_parking"]
-        report["demonstration"] = {
-            "first_lap_completed": result["first_lap_completed"],
-            "home_return_error_m": home_error,
-            "home_return_heading_error_deg": home_heading_error,
-            "first_lap_end_sim_s": lap["sim_s"] if lap else None,
-            "inspection_order": stations,
-            "inspections": result["inspections"],
-            ("scenario_3_motion_updates" if numbered else "red_motion_updates"):
-                max((event.get("tracking_updates", 0) for event in inspections
-                     if str(event["station"]) == third), default=0),
-            "all_parking_attempts_after_first_lap": bool(lap and parking
-                                                         and all(t > lap["sim_s"] for t in parking)),
-        }
-        demonstration = report["demonstration"]
-        outcomes = demonstration["inspections"]
-        checks = {
-            "returned_to_start": bool(result["first_lap_completed"] and home_error is not None
-                                      and home_error <= 0.45 and home_heading_error <= 10),
-            "saved_first_lap_map": all((run/f"first_lap_map.{ext}").is_file() for ext in ("pgm", "yaml")),
-            "ordered_inspections": tuple(map(str, stations)) == keys,
-            ("scenario_2_mouth_blocked" if numbered else "blue_mouth_blocked"):
-                outcomes.get(second) == "mouth_too_narrow",
-            ("scenario_3_motion_observed" if numbered else "red_motion_observed"):
-                outcomes.get(third) == "moving_obstacle_in_mouth",
-            ("scenario_4_rejected" if numbered else "yellow_rejected"): outcomes.get(fourth) in {
-                "no_clear_perpendicular_footprint", "entry_sweep_blocked_or_unobserved",
-                "entry_sweep_obstructed", "entry_sweep_failed", "no_feasible_reverse_connection"},
-            "parked_only_after_survey": demonstration["all_parking_attempts_after_first_lap"],
-            ("parked_inside_scenario_5" if numbered else "parked_inside_green"):
-                (result["status"] == "parked" and outcomes.get(final) == "parked"
-                 and report.get("matched_reference_zones") == ["S1"]),
-            "recorded_clearance_without_contact": (not report["reported_chassis_contact"]
-                                                   and minimum > 0 and math.isfinite(minimum)),
-        }
-        if numbered:
-            first_measurement = next((event for event in events if event["event"] == "aperture_measurement"
-                                      and event["station"] == 1), {})
-            checks["scenario_1_rejected_with_observed_obstruction"] = (
-                outcomes.get(first) in {"mouth_too_narrow", "no_clear_perpendicular_footprint",
-                                        "entry_sweep_blocked_or_unobserved", "no_feasible_reverse_connection"}
-                and any(first_measurement.get(key, 0) > 0 for key in (
-                    "mouth_probes_blocked", "occupied_final_poses", "occupied_entry_sweeps")))
-            visible = {event["station"] for event in events if event["event"] == "inspection_visualized"
-                       and event["label"].startswith("Rejected") and event["body_outlines"] > 0
-                       and (event["station"] != 3 or event["tracked_returns"] > 0)}
-            checks["scenario_1_and_3_rejection_evidence_displayed"] = {1, 3} <= visible
-        else:
-            checks["white_bypassed"] = outcomes.get(first) == "bypass"
-        if rows and "navigation_source" in rows[0]:
-            checks["markov_seeded_particle_navigation"] = bool(
-                navigation and navigation["markov_to_particle_handoffs"] > 0
-                and navigation["particle_navigation_activations"] > 0
-                and navigation["particle_samples"] > 0)
-        demonstration["checks"] = checks
-        demonstration["passed"] = all(checks.values())
+        report["demonstration"] = evaluate_exploration(run, result, events, samples, report, settings)
     return report
 
 

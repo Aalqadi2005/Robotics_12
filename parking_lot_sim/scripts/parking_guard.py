@@ -28,9 +28,7 @@ class ParkingGuard(Node):
         super().__init__("parking_motion_guard", parameter_overrides=[Parameter("use_sim_time", value=True)])
         config = Path(__file__).resolve().parents[1]/"config"
         self.settings = json.loads((config/"parking.json").read_text())
-        self.forward_limit = max(self.settings[key] for key in
-                                 ("survey_speed_m_s", "mapping_speed_m_s", "inspection_transit_speed_m_s",
-                                  "exploration_cruise_m_s"))
+        self.forward_limit = max(self.settings[key] for key in ("survey_speed_m_s", "exploration_cruise_m_s"))
         robot = json.loads((config/"limo.json").read_text())
         self.footprint = Footprint.from_robot(robot)
         self.curvature = 0.98*math.sin(robot["steering_limit_rad"])/robot["wheelbase_m"]

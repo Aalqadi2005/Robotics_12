@@ -22,8 +22,7 @@ from launch_ros.parameter_descriptions import ParameterValue
 def setup(context):
     project = Path(__file__).resolve().parents[1]
     scenario = LaunchConfiguration("scenario").perform(context)
-    exploration = (scenario == "overview" and LaunchConfiguration("course_mode").perform(context) == "explore"
-                   and LaunchConfiguration("autostart").perform(context) == "true")
+    exploration = scenario == "overview" and LaunchConfiguration("autostart").perform(context) == "true"
     spec = importlib.util.spec_from_file_location("parking_navigation_config",
                                                 project/"scripts/navigation_config.py")
     nav_config = importlib.util.module_from_spec(spec)
@@ -84,7 +83,6 @@ def setup(context):
                        arguments=[str(project/"scripts/parking_mission.py")],
                        parameters=[{"output_root": ParameterValue(LaunchConfiguration("output_root"), value_type=str),
                                     "entrance_start": scenario == "overview",
-                                    "course_mode": ParameterValue(LaunchConfiguration("course_mode"), value_type=str),
                                     "localization_offset": localization_offset}])
         actions.extend([*monitored(guard, "Motion guard"), *monitored(mission, "Parking mission")])
     return actions
@@ -99,7 +97,6 @@ def generate_launch_description():
         DeclareLaunchArgument("scenario", default_value="overview",
                               choices=["overview", "S1", "S2", "S3", "S4", "S5", "S6"]),
         DeclareLaunchArgument("output_root", default_value=""),
-        DeclareLaunchArgument("course_mode", default_value="explore", choices=["explore", "single_pass", "two_lap"]),
         DeclareLaunchArgument("localization_offset_x", default_value="0.0", description="Test seed offset in map x (m)"),
         DeclareLaunchArgument("localization_offset_y", default_value="0.0", description="Test seed offset in map y (m)"),
         DeclareLaunchArgument("localization_offset_yaw", default_value="0.0", description="Test seed heading offset (rad)"),
