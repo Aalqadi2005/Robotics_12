@@ -56,4 +56,30 @@ python3 scripts/localisation_report.py results/<L0> results/<L1> results/<L2> re
 
 ## Results
 
-To be filled in from the runs above: paste the printed table here, add `images/localisation_check.png`, and state in two or three sentences up to which start error the filter recovered, how quickly, and what happened beyond it.
+Six runs on `main`, each stopped after 4 minutes of wall time (about 100 s of simulation).
+
+| Run | Seed offset | Markov to PF (s) | Markov estimate error (m) | Filter error at handover (m) | Filter error at end (m) | Relocalisations | Navigation pose RMSE (m) | Odometry error at end (m) |
+|---|---|---|---|---|---|---|---|---|
+| L0 | none | 0.9 | 0.46 | 0.54 | 4.79 | 2 | 0.08 | 0.08 |
+| L1 | 0.50 m | 0.8 | 0.46 | 0.43 | 2.69 | 1 | 0.10 | 0.25 |
+| L2 | 1.12 m, 5.7° | 0.9 | 0.32 | 0.25 | 0.07 | 0 | 0.06 | 0.06 |
+| L3 | 1.80 m, 11.5° | 0.7 | 0.50 | 0.29 | 0.09 | 0 | 0.04 | 0.20 |
+| L4 | 2.50 m, 20.1° | 0.7 | 0.46 | 0.39 | 2.77 | 1 | 0.09 | 0.13 |
+| L5 | 4.00 m | 1.2 | 0.87 | 0.78 | 1.55 | 0 | 0.08 | 0.35 |
+
+![Localisation check](images/localisation_check.png)
+
+### What this shows
+
+The Markov grid search found the start pose and handed over to the particle filter in under 1.2 s in every run, including a start estimate that was 2.5 m and 20° off. At handover the filter was 0.25–0.78 m from the true position. The worst was L5, whose true position was outside the ±3.2 m search window.
+
+After handover the runs split in two. In L2 and L3 the filter never relocalised and settled within 0.1 m. In L0, L1 and L4 it lost confidence, searched again and locked onto the wrong place further along the aisle, ending 2.7–4.8 m off. This happened even in L0, which started with no offset, so the cause is the repeated rows of identical parked cars rather than the start error. In L5 the filter never fully recovered from starting outside the search window and ended 1.5 m off.
+
+The car itself stayed within 0.04–0.10 m of the true position in all six runs. It does not drive on the filter's estimate directly. It drives on the SLAM pose with at most 0.12 m of correction from the filter (`bounded_particle_alignment`), so a wrong filter estimate cannot pull it far. The localisation the car relies on is therefore SLAM with a small filter correction, and the "PF RMSE" from `evaluate_run.py` measures that combined pose, not the particle filter on its own.
+
+These runs are short (about 100 s of simulation), so odometry drift is small here (at most 0.35 m) and they say little about long-term drift.
+
+### Next steps
+
+- Keep more than one hypothesis when relocalising, or reject a new pose that jumps far from the SLAM pose, so the filter cannot lock onto a neighbouring row.
+- Widen the initial search, or grow it when the scan match stays poor, so starts outside ±3.2 m can recover.
