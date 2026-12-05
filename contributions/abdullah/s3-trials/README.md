@@ -4,6 +4,18 @@ The updated trial code and metric helpers here come from [WP4 PR #5](https://git
 
 These files use the earlier WP1/WP2 layout and fixtures. To reproduce them, check out [the complete source commit](https://github.com/Aalqadi2005/Robotics_12/commit/66d1302), then use the commands below from that checkout. The assigned batch runner can be developed separately from these existing files.
 
+## Reproduced offline results
+
+The published source commit was rerun with 10 paired seeds per case.
+
+| Method | Matched reference | Unsafe accepts | Missed |
+| --- | ---: | ---: | ---: |
+| Final footprint | 50/60 | 8 | 2 |
+| Full WP2 assessment | 58/60 | 0 | 2 |
+
+See the [summary table](offline-results/summary.csv) and [per-trial records](offline-results/trials.csv).
+These measurements are from the WP2 synthetic reference-map comparison.
+
 ## Original WP4 commands
 
 Run `python3 scripts/run_reference_trials.py --trials 10 --first-seed 0` from the repo root.
