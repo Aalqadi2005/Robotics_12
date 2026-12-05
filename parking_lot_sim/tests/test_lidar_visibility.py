@@ -1,4 +1,4 @@
-"""Prevent the own-body GPU-LiDAR obstacle regression without hiding scenery."""
+"""Check the GPU lidars do not see the robot's own body, without hiding scenery."""
 
 import json
 import math

@@ -50,8 +50,7 @@ class ParkingMission(Node):
         self.settings = json.loads((project/"config/parking.json").read_text())
         self.robot = json.loads((project/"config/limo.json").read_text())
         self.footprint = Footprint.from_robot(self.robot)
-        # "map": occupancy evidence, poses, targets and paths are expressed in the
-        # SLAM map frame. "odom": the v0.7.4 behaviour, on raw wheel odometry.
+        # "map": evidence, poses, targets and paths in the SLAM map frame; "odom": raw wheel odometry.
         self.mission_frame = mission_frame(self.settings)
         output_root = self.get_parameter("output_root").value or str(project/"results")
         self.evidence = RunEvidence(output_root)

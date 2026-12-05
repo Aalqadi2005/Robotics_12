@@ -1,6 +1,5 @@
-# How the code is currently modularised
+# Code architecture
 
-Phase 2 continues on `jenusan/fix-issue1-stalls`, starting at `950f1ac`.
 Implementation lives in `parking_lot_sim/parking_system/`. The scripts in
 `parking_lot_sim/scripts/` call the package entry points.
 
@@ -113,7 +112,7 @@ import:
 
 So each WP can be tested on its own with a stub, and the coupling is visible in one place.
 
-## 5. Phase 2 integration boundary
+## 5. Integration boundary
 
 WP2, WP3, WP5 and WP6 own their local decisions and state. Mission still
 coordinates the cross-package sequence, including candidate selection,

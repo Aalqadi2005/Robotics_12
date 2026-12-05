@@ -148,8 +148,7 @@ def add_robot(builder, config):
                      (math.pi/2 if side=="left" else -math.pi/2,0,0))
             surface = sub(link.find("collision"), "surface")
             ode = sub(sub(surface, "friction"), "ode")
-            # The previous nonzero force-dependent slip, combined with the
-            # car-sized model mass, made wheel odometry overstate translation.
+            # Zero slip: with the car-sized mass, slip makes wheel odometry overstate translation.
             for tag, value in (("mu", 0.9), ("mu2", 0.9), ("slip1", 0.0), ("slip2", 0.0)):
                 sub(ode, tag, value)
             joint = sub(model, "joint", name=name + "_joint", type="revolute")

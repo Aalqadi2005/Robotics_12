@@ -112,7 +112,7 @@ def load_node_class(module, class_name):
     namespace = dict(vars(geometry))
     namespace.update(vars(map_grid))
     namespace.update({
-        "__file__": str(path), "__name__": "node_startup_regression", "PROJECT_ROOT": ROOT,
+        "__file__": str(path), "__name__": "node_startup_check", "PROJECT_ROOT": ROOT,
         "Node": RosNodeStub, "Parameter": ParameterStub,
         "Path": Path, "json": json, "math": math, "subprocess": subprocess, "time": time,
         "copy": copy,

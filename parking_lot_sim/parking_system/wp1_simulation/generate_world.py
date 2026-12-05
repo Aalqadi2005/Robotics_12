@@ -447,7 +447,7 @@ def generate(config, output_dir):
     write_limo_assets(output_dir)
     write_urdf(output_dir / "urdf" / "parking_robot.urdf", config["scale"])
     ET.indent(builder.root, space="  ")
-    # Keep both existing entry points; both now open the same unmarked world.
+    # Both world names open the same unmarked lot.
     for filename in ["parking_lot.sdf", "parking_lot_unmarked.sdf"]:
         ET.ElementTree(builder.root).write(output_dir / "worlds" / filename,
                                           encoding="utf-8", xml_declaration=True)
