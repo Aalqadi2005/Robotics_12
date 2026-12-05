@@ -46,6 +46,13 @@ combined launch log, outcome and any mission recordings. The batch summary keeps
 and launch failures alongside completed runs. The runner continues after a failed case,
 stops the active launch on Ctrl+C and exits nonzero if any case did not park.
 
+Add `--repeat 3` to run three rounds in the requested order (overview, S1, overview, S1, overview, S1).
+To export batch summaries to a single CSV with one row per attempt, run from `parking_lot_sim`:
+
+```bash
+python3 scripts/export_batch_csv.py results/batch/batch-*/summary.json > trials.csv
+```
+
 ## Verify a run
 
 Run the scene and unit checks from `parking_lot_sim`.

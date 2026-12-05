@@ -1,6 +1,7 @@
 """Run v0.7.4 parking missions sequentially and retain each attempt's evidence."""
 
 import argparse
+from itertools import chain, repeat
 import json
 import os
 from pathlib import Path
@@ -79,16 +80,20 @@ def run_case(project, folder, scenario, timeout):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scenarios", nargs="+", choices=SCENARIOS, default=["overview", "S1"])
+    parser.add_argument("--repeat", type=int, default=1, help="number of rounds through the scenario list")
     parser.add_argument("--timeout", type=int, default=900, help="wall-clock seconds per scenario")
     parser.add_argument("--output", type=Path, default=PROJECT / "results" / "batch")
     args = parser.parse_args()
+    if args.repeat < 1:
+        parser.error("--repeat must be positive")
     if args.timeout <= 0:
         parser.error("--timeout must be positive")
     args.output.mkdir(parents=True, exist_ok=True)
     batch = Path(tempfile.mkdtemp(prefix="batch-", dir=args.output.resolve()))
     print(f"Batch results: {batch}", flush=True)
     outcomes = []
-    for index, scenario in enumerate(args.scenarios, 1):
+    scenarios = chain.from_iterable(repeat(args.scenarios, args.repeat))
+    for index, scenario in enumerate(scenarios, 1):
         outcome = run_case(PROJECT, batch / f"{index:02}-{scenario}", scenario, args.timeout)
         outcomes.append(outcome)
         (batch / "summary.json").write_text(json.dumps(outcomes, indent=2) + "\n")
