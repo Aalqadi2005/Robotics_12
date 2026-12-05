@@ -57,6 +57,8 @@ Each attempt records the Git commit and whether tracked files had staged or unst
 
 `outcome_wall_s` measures wall-clock time from launch to the observed result, failure or timeout. `elapsed_wall_s` also includes launcher shutdown. Older summaries export a blank `outcome_wall_s` field.
 
+Add `--evaluate` to save independent Gazebo metrics in each attempt's `evaluation.json`, including recorded clearance, contact events and final pose error when available. Check `evaluation.log` for evaluator errors or missing recordings. Evaluation runs after each attempt's outcome is saved, outside the mission timeout and timings.
+
 ## Verify a run
 
 Run the scene and unit checks from `parking_lot_sim`.

@@ -96,11 +96,28 @@ def run_case(project, folder, scenario, timeout, version=None):
     return outcome
 
 
+def save_evaluation(project, folder):
+    result = next((folder / "mission").glob("*/result.json"), None)
+    if result is None:
+        (folder / "evaluation.log").write_text("Evaluation skipped: no mission result.json\n")
+        return
+
+    command = [sys.executable, str(project / "scripts" / "evaluate_run.py"), str(result.parent)]
+    with (folder / "evaluation.log").open("w") as log:
+        try:
+            evaluation = subprocess.run(command, cwd=project, stdout=subprocess.PIPE, stderr=log, check=True)
+        except (OSError, subprocess.CalledProcessError) as error:
+            print(f"Evaluation failed: {error}", file=log)
+            return
+    (folder / "evaluation.json").write_bytes(evaluation.stdout)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scenarios", nargs="+", choices=SCENARIOS, default=["overview", "S1"])
     parser.add_argument("--repeat", type=int, default=1, help="number of rounds through the scenario list")
     parser.add_argument("--timeout", type=int, default=900, help="wall-clock seconds per scenario")
+    parser.add_argument("--evaluate", action="store_true", help="save independent metrics for each recording")
     parser.add_argument("--output", type=Path, default=PROJECT / "results" / "batch")
     args = parser.parse_args()
     if args.repeat < 1:
@@ -114,12 +131,18 @@ def main():
     outcomes = []
     scenarios = chain.from_iterable(repeat(args.scenarios, args.repeat))
     for index, scenario in enumerate(scenarios, 1):
-        outcome = run_case(PROJECT, batch / f"{index:02}-{scenario}", scenario, args.timeout, version)
+        folder = batch / f"{index:02}-{scenario}"
+        outcome = run_case(PROJECT, folder, scenario, args.timeout, version)
         outcomes.append(outcome)
         (batch / "summary.json").write_text(json.dumps(outcomes, indent=2) + "\n")
         print(f"{scenario}: {outcome['status']} ({outcome['reason']})", flush=True)
         if outcome["status"] == "interrupted":
             return 130
+        if args.evaluate:
+            try:
+                save_evaluation(PROJECT, folder)
+            except KeyboardInterrupt:
+                return 130
     return int(any(row["status"] != "parked" for row in outcomes))
 
 
