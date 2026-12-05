@@ -1,82 +1,54 @@
-# Parking robot and scenes (WP1)
+# LIMO Autonomous Parking
 
-ROS 2 Jazzy · Gazebo Harmonic · AgileX LIMO (Ackermann steering, 360° lidar, two near-ground lidars, odometry, contact sensor)
+An Ackermann-steered LIMO explores an unmarked car park in Gazebo. The default mission builds a map from lidar and odometry with SLAM Toolbox. The vehicle selects observation goals from the online map, uses Nav2 to reach them, and parks when a measured opening and reverse path meet the clearance requirements. Discrete Markov localisation initialises a particle filter during the survey. The motion guard checks live lidar and odometry independently of the planner.
 
-**WP1 progress:** Added the LIMO sensor and steering setup, six parking test bays and simulation checks.
+An observer measures candidate openings from the online planning map. RViz displays shaded red outlines for measured rejections for ten seconds, alongside the map, three lidar streams, vehicle and particle estimates. The evaluator associates the recorded measurements with the numbered experiment regions after a run.
 
-## Setup
+| Test scenario | Evidence |
+| --- | --- |
+| 1 | Clearance of sampled perpendicular footprints between misparked cars |
+| 2 | Clearance of sampled final footprints and straight reverse probes at a restricted entrance |
+| 3 | Recurring motion across the bay entrance |
+| 4 | Clearance of sampled perpendicular footprints between inward-angled cars |
+| 5 | Perpendicular reverse entry, final position, heading and standstill |
 
-From the root of this checkout in a ROS 2 Jazzy environment with Gazebo Harmonic, run:
+## Run the simulation
+
+Use Ubuntu 24.04, either native or under WSL 2, with ROS 2 Jazzy and Gazebo Harmonic. With the Jazzy package repository configured, install the dependencies.
 
 ```bash
-source /opt/ros/jazzy/setup.bash
+sudo apt update
+sudo apt install ros-jazzy-ros-base ros-jazzy-ros-gz ros-jazzy-navigation2 \
+  ros-jazzy-nav2-bringup ros-jazzy-slam-toolbox ros-jazzy-rviz2 \
+  ros-jazzy-robot-state-publisher python3-numpy
 ```
 
-## Run
+Open an Ubuntu terminal in the extracted `LIMO_Autonomous_Parking` directory.
 
-Open the simulation:
-`bash run_sim.sh`
+```bash
+cd parking_lot_sim
+bash run_autonomous.sh
+```
 
-Open with RViz:
-`bash run_sim.sh rviz:=true`
+Use `bash run_autonomous.sh gui:=false rviz:=false` for a headless run. The historical workflows are available with `course_mode:=single_pass` and `course_mode:=two_lap`. The launcher prints the output directory. Press **Ctrl+C** to exit after the vehicle reports `parked`.
 
-Run headless:
-`bash run_sim.sh gui:=false`
+## Verify a run
 
-To start beside a specific bay, use its command in **Test bays** below.
+Run the scene and unit checks from `parking_lot_sim`.
 
-Start the robot elsewhere (x, y, yaw in degrees):
-`bash run_sim.sh start:=-20,-6.65,0`
+```bash
+python3 -B scripts/validate_scenarios.py
+PYTHONPATH=./scripts python3 -B -m unittest discover -s tests
+```
 
-Drive a test curve (with the simulation open):
-`python3 scripts/check_sim.py`
+Replace `<run-directory>` with the output path printed by the launcher. The independent evaluator checks Gazebo poses, contact events and scene geometry. Its opening evidence includes the measured width, sampled footprints and reverse-probe result where available.
 
-Rebuild the world after editing `config/lot_design.json`:
-`python3 scripts/generate_parking_lot.py`
+```bash
+python3 -B scripts/evaluate_run.py "<run-directory>" --check-demonstration
+```
 
-## Check
+Model attribution and licensing are in [LIMO model resources](parking_lot_sim/models/limo/README.md).
 
-Offline tests:
-`python3 -m pytest tests -q`
+## Development history
 
-Full simulation check:
-`bash scripts/smoke_test.sh`
-
-Full simulation check from a test bay:
-`bash scripts/smoke_test.sh case:=s3`
-
-Black Gazebo window:
-`export LIBGL_ALWAYS_SOFTWARE=1`
-
-## Test bays
-
-Each command starts the robot beside the selected bay in the same parking lot. The expected decision is the scenario design target. Stop the current simulation with Ctrl+C before starting another.
-
-| Bay | Test | Expected | Run from the repository root |
-| --- | --- | --- | --- |
-| S1 | 2.6 m gap | REJECT | `bash run_sim.sh case:=s1` |
-| S2 | 2.8 m gap | ACCEPT | `bash run_sim.sh case:=s2` |
-| S3 | Aisle obstacle leaves 3.0 m in front of the bay | REJECT | `bash run_sim.sh case:=s3` |
-| S4 | Neighbour protrudes 1.5 m | ACCEPT | `bash run_sim.sh case:=s4` |
-| S5 | Neighbours angled 20° inward | REJECT | `bash run_sim.sh case:=s5` |
-| S6 | Neighbours staggered +0.7 m / −0.4 m | ACCEPT | `bash run_sim.sh case:=s6` |
-
-## WP4 evaluation
-
-Run `python3 scripts/run_reference_trials.py --trials 10 --first-seed 0` from the repo root.
-This compares the final-footprint check and WP2 assessment on the same synthetic occupancy map and
-seeded observation poses for S1–S6. Both methods share the detector, including its early rejections.
-The map comes from the lot geometry. The expected labels are design references, pending independent
-manoeuvre validation. Each seed varies the observation position, not the map or sensor noise.
-
-`results/reference/trials.csv` records each decision and reason. `summary.csv` counts correct decisions,
-unsafe acceptances, unnecessary rejections, pending decisions and missed bays. For conditional error
-rates, divide unsafe acceptances by reference rejects and unnecessary rejections by reference accepts.
-Report detection coverage alongside those rates. The comparison covers WP2 through assessment only.
-
-For integrated parking runs, record one CSV per attempt from manoeuvre start through stop, using
-`time_s,x_m,y_m,yaw_rad,clearance_m,contact`. Use simulation time, the ground-truth rear-axle pose in
-the goal frame, obstacle clearance for the robot body and 0/1 contact. Score each trace with
-`python3 scripts/score_parking_trace.py --help` for the goal and required tolerances. Fix tolerances
-before running trials. The scorer outputs collision, minimum clearance, final position and heading
-error, elapsed time and success. Live collection requires a synchronised trace from the simulator.
+The source in this repository comes from the [v0.7.4 delivery](https://github.com/Rohan-Harvey/IR_Group12/commit/b94985bb84a04a9bf0adaed26801135a1fdb9e59). Earlier work in this repository is preserved on the [pre-import branch](https://github.com/jenusan-a/Robotics_12/tree/archive/pre-v074-import). See [contributions](docs/CONTRIBUTIONS.md) for the earlier records.
