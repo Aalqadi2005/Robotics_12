@@ -105,7 +105,37 @@ def estimate_series(rows, truth):
             entry["pf_error"] = math.hypot(estimate[0]-world[0], estimate[1]-world[1])
             entry["pf_heading_deg"] = math.degrees(abs(wrap(estimate[2]-world[2])))
         series.append(entry)
-    return series
+    return series, anchor
+
+
+def raw_estimates(rows, events, truth, anchor):
+    """Error of the filter's own estimate, before the navigation pose bounds it to SLAM.
+
+    Markov and particle-filter events log the lidar pose in the map frame. The lidar
+    offset from the rear axle is recovered from the odometry pose and the odometry
+    lidar pose logged with the same event.
+    """
+    if anchor is None:
+        return []
+    stamps = [_float(row.get("sim_s")) for row in rows]
+    out = []
+    for event in events:
+        if event.get("event") not in ("markov_search", "markov_initialized_particles", "particle_tracking",
+                                      "particle_low_confidence", "particle_relocalizing"):
+            continue
+        if "map_laser_pose" not in event or "odom_laser_pose" not in event:
+            continue
+        t = event.get("sensor_stamp", event["sim_s"])
+        index = min(max(bisect.bisect_left(stamps, t), 0), len(rows)-1)
+        odom = tuple(_float(rows[index].get(k)) for k in ("odom_x", "odom_y", "odom_heading"))
+        world = truth(t, tolerance=0.3)
+        if None in odom or world is None:
+            continue
+        laser_offset = compose(invert(odom), tuple(event["odom_laser_pose"]))
+        rear = compose(compose(anchor, tuple(event["map_laser_pose"])), invert(laser_offset))
+        out.append({"t": t, "stage": "markov" if event["event"].startswith("markov") else "particle",
+                    "error": math.hypot(rear[0]-world[0], rear[1]-world[1])})
+    return out
 
 
 def first(events, name):
@@ -159,7 +189,7 @@ def analyse(folder):
         "cluster_mass_min": min((e["cluster_mass"] for e in tracking if "cluster_mass" in e), default=None),
     }
     truth = truth_lookup(folder, rows)
-    series = estimate_series(rows, truth) if truth else []
+    series, anchor = estimate_series(rows, truth) if truth else ([], None)
     pf = [e for e in series if e["pf_error"] is not None]
     if pf:
         report.update({
@@ -174,13 +204,24 @@ def analyse(folder):
     odom = [e["odom_error"] for e in series if e["odom_error"] is not None]
     if odom:
         report["odom_final_m"] = odom[-1]
-    return report, series, events
+    raw = raw_estimates(rows, events, truth, anchor) if truth else []
+    markov = [r for r in raw if r["stage"] == "markov"]
+    particle = [r for r in raw if r["stage"] == "particle"]
+    if markov:
+        report["markov_final_m"] = markov[-1]["error"]
+    if particle:
+        report["raw_pf_first_m"] = particle[0]["error"]
+        report["raw_pf_rmse_m"] = rms([r["error"] for r in particle])
+        report["raw_pf_final_m"] = particle[-1]["error"]
+    return report, series, events, raw
 
 
 COLUMNS = [("run", "Run", "{}"), ("status", "Outcome", "{}"), ("seed_offset_m", "Seed offset (m)", "{:.2f}"),
            ("seed_offset_deg", "Seed offset (deg)", "{:.1f}"), ("handover_s", "Markov to PF (s)", "{:.1f}"),
-           ("relocalisations", "Relocalisations", "{}"), ("pf_rmse_m", "PF RMSE (m)", "{:.2f}"),
-           ("pf_max_m", "PF max (m)", "{:.2f}"), ("pf_heading_rmse_deg", "PF heading RMSE (deg)", "{:.1f}"),
+           ("markov_final_m", "Markov estimate error (m)", "{:.2f}"),
+           ("raw_pf_first_m", "Filter error at handover (m)", "{:.2f}"),
+           ("raw_pf_final_m", "Filter error at end (m)", "{:.2f}"),
+           ("relocalisations", "Relocalisations", "{}"), ("pf_rmse_m", "Navigation pose RMSE (m)", "{:.2f}"),
            ("odom_final_m", "Odometry error at end (m)", "{:.2f}")]
 
 
@@ -200,14 +241,18 @@ def plot(analyses, out):
     import matplotlib.pyplot as plt
 
     fig, (top, bottom) = plt.subplots(2, 1, figsize=(9, 6.5), sharex=True)
+    raw_axis = top
     colours = plt.cm.viridis
     largest = max([a[0].get("seed_offset_m") or 0 for a in analyses]+[1e-6])
-    for report, series, events in analyses:
+    for report, series, events, raw in analyses:
         colour = colours(0.85*(report.get("seed_offset_m") or 0)/largest)
         label = f"{report['run'][-12:]}  seed {report.get('seed_offset_m') or 0:.2f} m"
-        pf = [(e["t"], e["pf_error"]) for e in series if e["pf_error"] is not None]
-        if pf:
-            top.plot(*zip(*pf), color=colour, lw=1.1, label=label)
+        estimates = [(r["t"], r["error"]) for r in raw]
+        if estimates:
+            raw_axis.plot(*zip(*estimates), color=colour, lw=1.1, label=label)
+            markov = [(r["t"], r["error"]) for r in raw if r["stage"] == "markov"]
+            if markov:
+                raw_axis.plot(*zip(*markov), "o", color=colour, ms=3)
         odom = [(e["t"], e["odom_error"]) for e in series if e["odom_error"] is not None]
         if odom:
             bottom.plot(*zip(*odom), color=colour, lw=1.1)
@@ -215,8 +260,9 @@ def plot(analyses, out):
             if event.get("event") == "particle_relocalizing":
                 top.axvline(event["sim_s"], color=colour, lw=0.6, ls=":")
     top.axhline(CONVERGED_M, color="#c92a2a", lw=0.7, ls="--")
-    top.set_ylabel("particle filter error (m)")
-    top.set_title("Particle-filter position error against ground truth (dotted: relocalisation)", fontsize=9)
+    top.set_ylabel("estimate error (m)")
+    top.set_title("Markov (dots) and particle-filter estimate error against ground truth (dotted: relocalisation)",
+                  fontsize=9)
     top.legend(fontsize=7)
     bottom.set_ylabel("odometry error (m)")
     bottom.set_xlabel("simulation time (s)")
@@ -235,7 +281,7 @@ def main():
     parser.add_argument("--json", type=Path, help="write the per-run reports to this JSON file")
     args = parser.parse_args()
     analyses = [analyse(folder) for folder in args.runs]
-    reports = [report for report, _, _ in analyses]
+    reports = [analysis[0] for analysis in analyses]
     print(markdown_table(reports))
     if args.json:
         args.json.write_text(json.dumps(reports, indent=1))

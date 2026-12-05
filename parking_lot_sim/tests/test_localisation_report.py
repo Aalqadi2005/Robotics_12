@@ -57,7 +57,7 @@ class LocalisationReportTests(unittest.TestCase):
 
     def test_reports_seed_offset_handover_and_events(self):
         write_run(self.folder)
-        result, _, _ = report.analyse(self.folder)
+        result, *_ = report.analyse(self.folder)
         self.assertAlmostEqual(result["seed_offset_m"], math.hypot(0.6, 0.3))
         self.assertAlmostEqual(result["seed_offset_deg"], math.degrees(0.1))
         self.assertAlmostEqual(result["handover_s"], 0.9)
@@ -68,7 +68,7 @@ class LocalisationReportTests(unittest.TestCase):
 
     def test_particle_filter_error_is_measured_against_ground_truth(self):
         write_run(self.folder, pf_bias=0.2)
-        result, series, _ = report.analyse(self.folder)
+        result, series, *_ = report.analyse(self.folder)
         self.assertAlmostEqual(result["pf_rmse_m"], 0.2, places=6)
         self.assertAlmostEqual(result["pf_max_m"], 0.2, places=6)
         self.assertEqual(result["pf_samples"], sum(e["pf_error"] is not None for e in series))
@@ -76,24 +76,39 @@ class LocalisationReportTests(unittest.TestCase):
 
     def test_converged_time_needs_the_error_to_stay_low(self):
         write_run(self.folder, pf_bias=0.1)
-        result, _, _ = report.analyse(self.folder)
+        result, *_ = report.analyse(self.folder)
         self.assertAlmostEqual(result["converged_s"], 10.0)
         write_run(self.folder, pf_bias=0.5)
-        result, _, _ = report.analyse(self.folder)
+        result, *_ = report.analyse(self.folder)
         self.assertIsNone(result["converged_s"])
 
     def test_ground_truth_from_separate_recorder_file(self):
         write_run(self.folder, pf_bias=0.2, truth_inline=False)
-        result, _, _ = report.analyse(self.folder)
+        result, *_ = report.analyse(self.folder)
         self.assertAlmostEqual(result["pf_rmse_m"], 0.2, places=6)
 
     def test_runs_without_ground_truth_report_events_only(self):
         write_run(self.folder, truth_inline=False)
         (self.folder/"ground_truth.csv").unlink()
-        result, series, _ = report.analyse(self.folder)
+        result, series, *_ = report.analyse(self.folder)
         self.assertEqual(series, [])
         self.assertNotIn("pf_rmse_m", result)
         self.assertAlmostEqual(result["handover_s"], 0.9)
+
+    def test_raw_filter_estimate_is_measured_separately_from_the_navigation_pose(self):
+        write_run(self.folder, pf_bias=0.0)
+        events = [json.loads(line) for line in (self.folder/"decisions.jsonl").read_text().splitlines()]
+        odom_x = 0.5*20.0*1.01
+        events += [{"sim_s": 20.0, "event": "particle_tracking", "sensor_stamp": 20.0,
+                    "map_laser_pose": [10.0+0.5+0.3, 0.0, 0.0], "odom_laser_pose": [odom_x+0.5, 0.0, 0.0]},
+                   {"sim_s": 9.0, "event": "markov_search", "sensor_stamp": 9.0,
+                    "map_laser_pose": [4.5+0.5+2.0, 0.0, 0.0], "odom_laser_pose": [0.5*9.0*1.01+0.5, 0.0, 0.0]}]
+        (self.folder/"decisions.jsonl").write_text("".join(json.dumps(e)+"\n" for e in events))
+        result, _, _, raw = report.analyse(self.folder)
+        self.assertAlmostEqual(result["raw_pf_final_m"], 0.3, places=6)
+        self.assertAlmostEqual(result["markov_final_m"], 2.0, places=6)
+        self.assertAlmostEqual(result["pf_rmse_m"], 0.0, places=6)
+        self.assertEqual([r["stage"] for r in raw], ["particle", "markov"])
 
     def test_markdown_table_has_a_row_per_run(self):
         write_run(self.folder)

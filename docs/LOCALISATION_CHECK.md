@@ -10,10 +10,13 @@ This checks the localisation chain in the integrated system: the Markov grid sea
 | --- | --- |
 | Seed offset | The deliberate start error (`localization_offset_*`), in metres and degrees |
 | Markov to PF | Time from the start of the Markov grid search to seeding the particle filter |
+| Markov estimate error | Error of the grid search's last estimate before it seeds the filter |
+| Filter error at handover / at end | Error of the particle filter's own estimate, from the poses logged in `particle_tracking` events |
 | Relocalisations | How often the filter lost confidence and went back to the grid search |
-| PF RMSE / max | Particle-filter position error against ground truth while the car navigates on it |
-| PF heading RMSE | The same for heading |
+| Navigation pose RMSE | Error of the pose the car actually navigates on. This is the SLAM pose with a particle-filter correction of at most 0.12 m (`bounded_particle_alignment`), so it stays close to SLAM even when the filter is wrong |
 | Odometry error at end | Raw odometry error over the same run, for comparison |
+
+The filter's own estimate and the navigation pose are reported separately because they can differ by metres: when the filter relocalises onto the wrong row of cars, the bounded navigation pose still follows SLAM.
 
 The map frame is tied to the world by the first SLAM pose, as in `evaluate_run.py`, so the particle-filter error also includes any SLAM map distortion after start-up. Ground truth is read from `run.csv`, or from `ground_truth.csv` written by the separate recorder.
 
