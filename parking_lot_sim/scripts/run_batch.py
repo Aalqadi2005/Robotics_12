@@ -1,0 +1,102 @@
+"""Run v0.7.4 parking missions sequentially and retain each attempt's evidence."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import shlex
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+PROJECT = Path(__file__).resolve().parents[1]
+SCENARIOS = ("overview", "S1", "S2", "S3", "S4", "S5", "S6")
+
+
+def stop_group(process):
+    for sig, grace in ((signal.SIGINT, 8), (signal.SIGTERM, 3), (signal.SIGKILL, 1)):
+        try:
+            os.killpg(process.pid, sig)
+            deadline = time.monotonic() + grace
+            while time.monotonic() < deadline:
+                process.poll()
+                os.killpg(process.pid, 0)
+                time.sleep(0.1)
+        except ProcessLookupError:
+            break
+    process.wait()
+
+
+def mission_outcome(path):
+    result = json.loads(path.read_text())
+    status, reason = result["status"], result["reason"]
+    if status == "failed" and reason == "mission_timeout":
+        status = "timeout"
+    return status, reason
+
+
+def run_case(project, folder, scenario, timeout):
+    folder.mkdir()
+    root = folder / "mission"
+    command = ["bash", str(project / "run_autonomous.sh"), "gui:=false", "rviz:=false",
+               f"scenario:={scenario}", f"output_root:={root}"]
+    (folder / "command.txt").write_text(shlex.join(command) + "\n")
+    start = time.monotonic()
+    process = None
+    try:
+        with (folder / "launch.log").open("w") as log:
+            process = subprocess.Popen(command, cwd=project, stdout=log, stderr=subprocess.STDOUT,
+                                       start_new_session=True)
+            while True:
+                exited = process.poll() is not None
+                result = next(root.glob("*/result.json"), None)
+                if result:
+                    status, reason = mission_outcome(result)
+                    break
+                if exited:
+                    status, reason = "launch_error", f"launcher exited {process.returncode} without result.json"
+                    break
+                remaining = timeout - (time.monotonic() - start)
+                if remaining <= 0:
+                    status, reason = "timeout", "batch wall-clock limit reached"
+                    break
+                time.sleep(min(0.25, remaining))
+    except KeyboardInterrupt:
+        status, reason = "interrupted", "batch stopped by operator"
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        status, reason = "error", str(error)
+    finally:
+        if process is not None:
+            stop_group(process)
+    outcome = dict(scenario=scenario, status=status, reason=reason, timeout_s=timeout,
+                   elapsed_wall_s=round(time.monotonic() - start, 3), directory=folder.name)
+    (folder / "outcome.json").write_text(json.dumps(outcome, indent=2) + "\n")
+    return outcome
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--scenarios", nargs="+", choices=SCENARIOS, default=["overview", "S1"])
+    parser.add_argument("--timeout", type=int, default=900, help="wall-clock seconds per scenario")
+    parser.add_argument("--output", type=Path, default=PROJECT / "results" / "batch")
+    args = parser.parse_args()
+    if args.timeout <= 0:
+        parser.error("--timeout must be positive")
+    args.output.mkdir(parents=True, exist_ok=True)
+    batch = Path(tempfile.mkdtemp(prefix="batch-", dir=args.output.resolve()))
+    print(f"Batch results: {batch}", flush=True)
+    outcomes = []
+    for index, scenario in enumerate(args.scenarios, 1):
+        outcome = run_case(PROJECT, batch / f"{index:02}-{scenario}", scenario, args.timeout)
+        outcomes.append(outcome)
+        (batch / "summary.json").write_text(json.dumps(outcomes, indent=2) + "\n")
+        print(f"{scenario}: {outcome['status']} ({outcome['reason']})", flush=True)
+        if outcome["status"] == "interrupted":
+            return 130
+    return int(any(row["status"] != "parked" for row in outcomes))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -32,6 +32,20 @@ bash run_autonomous.sh
 
 Use `bash run_autonomous.sh gui:=false rviz:=false` for a headless run. The historical workflows are available with `course_mode:=single_pass` and `course_mode:=two_lap`. The launcher prints the output directory. Press **Ctrl+C** to exit after the vehicle reports `parked`.
 
+## Headless batch runs
+
+From `parking_lot_sim`, run the default demo and S1 sequentially with a 15-minute wall-clock limit each:
+
+```bash
+python3 scripts/run_batch.py --scenarios overview S1 --timeout 900
+```
+
+Use `overview` or `S1`–`S6` in any order, including repeats. Each invocation creates a new
+directory under `results/batch` (override with `--output`). Each attempt saves its command,
+combined launch log, outcome and any mission recordings. The batch summary keeps timeouts
+and launch failures alongside completed runs. The runner continues after a failed case,
+stops the active launch on Ctrl+C and exits nonzero if any case did not park.
+
 ## Verify a run
 
 Run the scene and unit checks from `parking_lot_sim`.
