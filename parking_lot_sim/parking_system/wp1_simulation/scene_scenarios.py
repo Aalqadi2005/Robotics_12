@@ -121,6 +121,26 @@ def obstacle_polygons(cars):
     return obstacles
 
 
+def case_bays(bays, case=None):
+    """Occupied bays as placed in one case world.
+
+    Every case world shares the surveyed bays in scene_ground_truth.json.
+    A generated variant moves a few cars; its entry lists them under
+    "car_overrides" by model name.
+    """
+    overrides = (case or {}).get("car_overrides", {})
+    result = []
+    for bay in bays:
+        if not bay["occupied"]:
+            continue
+        name = bay["car"]["model_name"]
+        if name in overrides:
+            bay = copy.deepcopy(bay)
+            bay["car"].update(copy.deepcopy(overrides[name]))
+        result.append(bay)
+    return result
+
+
 def pose_collisions(pose,obstacles,margin=SAFETY_MARGIN):
     shape=rectangle(pose[:2],CAR_LENGTH+2*margin,CAR_WIDTH+2*margin,math.radians(pose[2]))
     return [name for name,polygon in obstacles if overlaps(shape,polygon)]

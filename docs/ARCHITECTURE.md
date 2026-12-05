@@ -46,10 +46,10 @@ Three layers:
 | Package | Owner | Files (lines) | Main contents |
 | --- | --- | --- | --- |
 | `common` | all | `geometry.py`, `vehicle.py`, `survey.py` | Shared geometry, vehicle footprint, and survey blockage expiry |
-| `wp1_simulation` | Abdullah | `generate_world.py` (518), `scene_robot.py` (346), `scene_people.py` (227), `scene_scenarios.py` (233), `validate_world.py` (250), `validate_scenarios.py` (183), `scene_geometry.py` (22) | World/robot/pedestrian generation, the six S1–S6 cases, scene validators |
+| `wp1_simulation` | Abdullah | `generate_world.py` (518), `scene_robot.py` (346), `scene_people.py` (227), `scene_scenarios.py` (253), `boundary_cases.py` (255), `validate_world.py` (250), `validate_scenarios.py` (199), `scene_geometry.py` (22) | World/robot/pedestrian generation, the six S1–S6 cases, the gap-width boundary cases, scene validators |
 | `wp2_space_assessment` | Jenusan | `bay_assessor.py`, `candidates.py`, `assessment.py` | `BayAssessor` owns bay discovery, standstill confirmation, wall alignment and requalification |
 | `wp3_manoeuvre` | Rohan | `planner.py`, `reverse_parking.py`, `swept_path.py`, `recovery.py`, `navigation_config.py` | `ManoeuvrePlanner` owns staging, rejection and recovery history, and checks returned paths against map and motion evidence |
-| `wp4_evaluation` | Abdirahman | `evaluate_run.py` (326), `evaluate_parking_pose.py` (70) | Scores a finished run against simulator ground truth |
+| `wp4_evaluation` | Abdirahman | `evaluate_run.py` (372), `evaluate_parking_pose.py` (71) | Scores a finished run against simulator ground truth |
 | `wp5_mapping` | Yu Chang | `world_model.py`, `occupancy.py`, `localization.py`, `exploration.py`, `map_grid.py` | `WorldModel` owns scan evidence, SLAM fusion, snapshots, localisation and survey-goal selection |
 | `wp6_control` | Yikun | `state_machine.py`, `guard.py`, `tracking.py`, `safety.py` | `Supervisor` and `PathFollower` handle mission actions, tracking, parking holds and verification. `MotionHistory` checks recurring motion. `GuardPolicy` authorises the final command |
 | `integration` | team | `mission.py`, `guard.py`, `opening_observer.py`, `diagnose_navigation.py`, `map_support.py`, `ros_io.py`, `mission_display.py`, `run_evidence.py` | ROS nodes and conversions, publisher wiring, Nav2 calls, RViz messages and run artefacts |

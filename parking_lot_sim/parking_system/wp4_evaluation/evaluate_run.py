@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 from ..common.geometry import inverse, Point, transform, wrap
 from ..common.vehicle import Footprint
 from ..wp1_simulation.scene_geometry import overlaps, rectangle
-from ..wp1_simulation.scene_scenarios import obstacle_polygons
+from ..wp1_simulation.scene_scenarios import case_bays, obstacle_polygons
 from .. import PROJECT_ROOT
 
 
@@ -217,8 +217,38 @@ def evaluate_exploration(run, result, events, samples, report, settings):
             **metrics, "checks": checks, "passed": all(checks.values())}
 
 
-def evaluate(run, project):
+def reference_cases(truth, scenario=None):
+    """Reference zones to match a final pose against.
+
+    The six base cases always count. A generated variant shares its base
+    case's bay, so its zone is used only when the run is evaluated as that case.
+    """
+    cases = truth.get("scenarios", [])
+    return [case for case in cases if not case.get("variant_of") or case["id"] == scenario]
+
+
+def scenario_check(case, result, report):
+    """Compare the target bay outcome of a single-scenario run with its label."""
+    parked_here = result["status"] == "parked" and case["id"] in report.get("matched_reference_zones", [])
+    outcome = "ACCEPT" if parked_here else "REJECT"
+    check = {"scenario": case["id"], "expected": case["expected"], "target_bay_outcome": outcome,
+             "mission_status": result["status"], "mission_reason": result["reason"],
+             "contact_free": not report["reported_chassis_contact"],
+             "matches_expected": (outcome == case["expected"] and not report["reported_chassis_contact"]
+                                  if case["expected"] in ("ACCEPT", "REJECT") else None)}
+    for key in ("opening_width_m", "required_width_m", "width_margin_m"):
+        if key in case:
+            check[key] = case[key]
+    return check
+
+
+def evaluate(run, project, scenario=None):
     truth = json.loads((project/"config/scene_ground_truth.json").read_text())
+    selected = None
+    if scenario is not None:
+        selected = next((case for case in truth.get("scenarios", []) if case["id"] == scenario), None)
+        if selected is None:
+            raise ValueError(f"Unknown scenario {scenario!r}")
     result = json.loads((run/"result.json").read_text())
     events = [json.loads(line) for line in (run/"decisions.jsonl").read_text().splitlines()]
     shared_map = any(event.get("policy") == "shared_observed_map" for event in events)
@@ -278,13 +308,14 @@ def evaluate(run, project):
         body = (last.x+center*math.cos(last.yaw), last.y+center*math.sin(last.yaw))
         outline = rectangle(body, footprint.front-footprint.back, 2*steering_width(last_row, footprint), last.yaw)
         report["matched_reference_zones"] = []
-        for case in truth.get("scenarios", []):
+        for case in reference_cases(truth, scenario):
             x0, y0, x1, y1 = case["target_zone_xyxy_m"]
             goal_yaw = math.radians(case["goal_pose_m_deg"][2])
             if (all(x0 <= x <= x1 and y0 <= y <= y1 for x, y in outline)
                     and abs(wrap(last.yaw-goal_yaw)) <= math.radians(10)):
                 report["matched_reference_zones"].append(case["id"])
-    cars = [bay for bay in truth["bays"] if bay["occupied"] and (shared_map or not bay.get("overview_added"))]
+    # A scenario run is scored against the cars of that case world.
+    cars = [bay for bay in case_bays(truth["bays"], selected) if shared_map or not bay.get("overview_added")]
     obstacles = obstacle_polygons(cars)
     if shared_map:
         obstacles.extend(overview_collision_boxes(project))
@@ -313,6 +344,8 @@ def evaluate(run, project):
     if result.get("course_mode") == "explore":
         settings = json.loads((project/"config/parking.json").read_text())
         report["demonstration"] = evaluate_exploration(run, result, events, samples, report, settings)
+    if selected is not None:
+        report["scenario_check"] = scenario_check(selected, result, report)
     return report
 
 
@@ -321,8 +354,15 @@ def main():
     parser.add_argument("run_directory", type=Path)
     parser.add_argument("--check-demonstration", action="store_true",
                         help="Require a complete, measured entrance demonstration")
+    parser.add_argument("--scenario", help="Case the run was launched with (e.g. S3, GW-1): score its own "
+                        "target zone, car positions and expected label")
     args = parser.parse_args()
-    report = evaluate(args.run_directory, PROJECT_ROOT)
+    if args.scenario is not None:
+        known = [case["id"] for case in
+                 json.loads((PROJECT_ROOT/"config/scene_ground_truth.json").read_text())["scenarios"]]
+        if args.scenario not in known:
+            parser.error(f"--scenario must be one of {', '.join(known)}")
+    report = evaluate(args.run_directory, PROJECT_ROOT, args.scenario)
     print(json.dumps(report, indent=2))
     if args.check_demonstration and not report.get("demonstration", {}).get("passed"):
         parser.exit(1, "Entrance demonstration did not pass every recorded check.\n")

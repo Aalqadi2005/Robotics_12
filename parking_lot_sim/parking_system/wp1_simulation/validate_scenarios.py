@@ -140,14 +140,20 @@ def validate_cases(root=ROOT):
 
 def validate_limo_cases(root, truth):
     """Check the current robot against each case without reusing sedan labels."""
-    cars = [bay for bay in truth["bays"] if bay["occupied"]]
-    obstacles = suite.obstacle_polygons(cars)
     length, width = truth["robot"]["footprint_size_m"]
     offset = truth["robot"]["footprint_center_offset_m"][0]
     cases = truth["scenarios"]
-    check({case["id"] for case in cases} == {f"S{i}" for i in range(1, 7)}, "Missing case variants")
+    manifest = json.loads((root/"config/parking_scenarios.json").read_text())
+    check(manifest["cases"] == cases, "parking_scenarios.json and scene_ground_truth.json cases differ")
+    base = {f"S{i}" for i in range(1, 7)}
+    ids = [case["id"] for case in cases]
+    check(base <= set(ids) and len(set(ids)) == len(ids), "Missing case variants")
+    # A generated variant of a base case moves only the cars in its car_overrides.
+    variants = [case for case in cases if case["id"] not in base]
+    check(all(case.get("variant_of") in base for case in variants), "Unknown extra case")
     for case in cases:
         key = case["id"]
+        obstacles = suite.obstacle_polygons(suite.case_bays(truth["bays"], case))
         scene = ET.parse(root/"worlds"/f"case_{key.lower()}.sdf")
         world = scene.getroot().find("world")
         robot = world.find("model[@name='parking_robot']")
@@ -159,14 +165,24 @@ def validate_limo_cases(root, truth):
         start = rectangle(center, length, width, position[5])
         check(not any(overlaps(start, poly) for _, poly in obstacles), f"{key}: LIMO start overlaps")
         check(len(world.findall("actor")) == truth["pedestrian_count"], f"{key}: actor count differs")
+        for name, car in case.get("car_overrides", {}).items():
+            pose = list(map(float, world.find(f"model[@name='{name}']").findtext("pose").split()))
+            check(all(abs(pose[i]-car["position_m"][i]) < 2e-6 for i in range(3)), f"{key}: {name} not where recorded")
         x, y, yaw = case["goal_pose_m_deg"]
         target = rectangle((x, y), length, width, math.radians(yaw))
         x0, y0, x1, y1 = case["target_zone_xyxy_m"]
         fits_zone = all(x0 <= px <= x1 and y0 <= py <= y1 for px, py in target)
         occupied = [name for name, poly in obstacles if overlaps(target, poly)]
         state = "fits surveyed benchmark geometry" if fits_zone and not occupied else "rejected by footprint"
+        if "required_width_m" in case:
+            # This footprint test has no clearance; the label also needs the clearance on both sides.
+            state += (f" without clearance; opening {case['opening_width_m']:.2f} m vs required "
+                      f"{case['required_width_m']:.2f} m and full-check entry-search limit "
+                      f"{case['entry_search_limit_m']:.2f} m ({case['threshold_region']}), expected {case['expected']}")
         print(f"{key}: fixed reference pose {state}.")
-    print("PASS: six LIMO starts and scene resources. Runtime sweep outcomes are recorded in decisions.jsonl.")
+    print(f"PASS: six LIMO starts and scene resources; {len(variants)} generated variants "
+          f"({', '.join(case['id'] for case in variants) or 'none'}). "
+          "Runtime sweep outcomes are recorded in decisions.jsonl.")
 
 
 def main():

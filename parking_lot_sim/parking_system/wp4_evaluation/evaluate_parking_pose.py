@@ -24,7 +24,7 @@ def evaluate(root,case_id,x,y,yaw,pedestrian_clear=False):
         x0, y0, x1, y1 = case["target_zone_xyxy_m"]
         fits_zone = all(x0 <= px <= x1 and y0 <= py <= y1 for px, py in footprint)
         heading_error = abs((yaw-case["goal_pose_m_deg"][2]+180)%360-180)
-        static = suite.obstacle_polygons([bay for bay in truth["bays"] if bay["occupied"]])
+        static = suite.obstacle_polygons(suite.case_bays(truth["bays"], case))
         contacts = [name for name, obstacle in static if overlaps(footprint, obstacle)]
         return {"case": case_id, "inside_reference_zone": fits_zone,
                 "heading_error_deg": heading_error, "static_footprint_overlaps": contacts,
@@ -55,7 +55,8 @@ def evaluate(root,case_id,x,y,yaw,pedestrian_clear=False):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('case',choices=[f'S{i}' for i in range(1,7)])
+    cases=[c['id'] for c in json.loads((ROOT/'config/scene_ground_truth.json').read_text()).get('scenarios',[])]
+    parser.add_argument('case',choices=cases or [f'S{i}' for i in range(1,7)])
     parser.add_argument('--root',type=Path,default=ROOT)
     parser.add_argument('--x',type=float,required=True);parser.add_argument('--y',type=float,required=True)
     parser.add_argument('--yaw-deg',type=float,required=True)
