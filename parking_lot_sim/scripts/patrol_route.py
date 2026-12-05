@@ -41,12 +41,6 @@ def route_lengths(points):
     return lengths
 
 
-def nearest_progress(points, pose, previous=0, window=65):
-    # A bounded forward window prevents jumping to a nearby future loop leg.
-    end = min(len(points), previous+window+1)
-    return min(range(previous, end),
-               key=lambda i: (points[i].x-pose[0])**2+(points[i].y-pose[1])**2)
-
 
 def goal_index(lengths, progress, horizon):
     end = progress
@@ -119,16 +113,3 @@ def limit_command(v, w, maximum_speed, reverse_speed, maximum_curvature):
         return 0.0, 0.0
     curvature = max(-maximum_curvature, min(maximum_curvature, w/v))
     return clipped, clipped*curvature
-
-
-def command_is_fresh(enabled, now, command_time, scan_time, odom_time, enable_time):
-    return bool(enabled and math.isfinite(now)
-                and 0 <= now-command_time < 0.5
-                and 0 <= now-scan_time < 0.6
-                and 0 <= now-odom_time < 0.6
-                and 0 <= now-enable_time < 2.0)
-
-
-def command_matches_direction(v, direction):
-    """A mission phase authorizes one sign only; zero always means hold."""
-    return bool(math.isfinite(v) and direction in (-1, 1) and v*direction > 0)

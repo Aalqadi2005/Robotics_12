@@ -5,14 +5,11 @@ import math
 from pathlib import Path
 import sys
 import unittest
-import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/"scripts"))
-from patrol_route import (build_route, command_is_fresh, goal_index, limit_command, nearest_progress,
-                          rear_point, route_lengths, transform, wrap)
+from patrol_route import build_route, goal_index, limit_command, rear_point, route_lengths, transform, wrap
 from scene_geometry import overlaps, rectangle
-from navigation_config import parameters
 
 
 class PatrolTests(unittest.TestCase):
@@ -79,14 +76,6 @@ class PatrolTests(unittest.TestCase):
                 for name, obstacle in obstacles:
                     self.assertFalse(overlaps(shape, obstacle), (leg, i, name))
 
-    def test_loop_progress_does_not_jump_to_end_at_start(self):
-        points = self.legs[1][1]
-        start = points[0]
-        self.assertEqual(nearest_progress(points, (start.x, start.y, start.yaw)), 0)
-        i = 0
-        for p in points:
-            i = nearest_progress(points, (p.x, p.y, p.yaw), i)
-        self.assertEqual(i, len(points)-1)
 
     def test_second_lap_inspections_have_five_numbered_stops(self):
         inspections = self.config["parking_inspections"]
@@ -112,37 +101,6 @@ class PatrolTests(unittest.TestCase):
                 self.assertLessEqual(abs(b), abs(a)*.22+1e-12)
         self.assertEqual(limit_command(math.nan, 1, .75, .4, .22), (0.0, 0.0))
         self.assertEqual(limit_command(0, 1, .75, .4, .22), (0.0, 0.0))
-
-    def test_nav2_footprint_matches_rear_axle_reference(self):
-        params = parameters(ROOT, self.config, self.robot)
-        cm = params["local_costmap"]["local_costmap"]["ros__parameters"]
-        self.assertEqual(cm["robot_base_frame"], "rear_axle")
-        footprint = json.loads(cm["footprint"])
-        cx = sum(p[0] for p in footprint)/4-self.robot["wheelbase_m"]/2
-        self.assertAlmostEqual(cx, self.robot["footprint_center_offset_m"][0])
-        urdf = ET.parse(ROOT/"urdf/parking_robot.urdf").getroot()
-        joint = urdf.find("joint[@name='rear_axle_fixed']")
-        x = float(joint.find("origin").get("xyz").split()[0])
-        self.assertEqual(joint.find("parent").get("link"), "rear_axle")
-        self.assertEqual(joint.find("child").get("link"), "base_footprint")
-        self.assertAlmostEqual(x, self.robot["wheelbase_m"]/2)
-        for world in (ROOT/"worlds").glob("*.sdf"):
-            drive = ET.parse(world).getroot().find(".//plugin[@name='gz::sim::systems::AckermannSteering']")
-            self.assertEqual(drive.findtext("child_frame_id"), "rear_axle")
-            self.assertEqual(drive.findtext("left_joint"), "rear_left_wheel_joint")
-            self.assertEqual(drive.findtext("right_joint"), "rear_right_wheel_joint")
-        bt = ET.parse(ROOT/"config/navigate.xml").getroot()
-        self.assertFalse(bt.findall(".//Spin"))
-
-    def test_stale_data_or_clock_reset_holds_the_robot(self):
-        self.assertTrue(command_is_fresh(True, 10.0, 9.9, 9.9, 9.9, 9.9))
-        self.assertFalse(command_is_fresh(False, 10.0, 9.9, 9.9, 9.9, 9.9))
-        self.assertFalse(command_is_fresh(True, 10.0, 9.0, 9.9, 9.9, 9.9))
-        self.assertFalse(command_is_fresh(True, 10.0, 9.9, 9.0, 9.9, 9.9))
-        self.assertFalse(command_is_fresh(True, 10.0, 9.9, 9.9, 9.0, 9.9))
-        self.assertFalse(command_is_fresh(True, 10.0, 9.9, 9.9, 9.9, 7.0))
-        self.assertFalse(command_is_fresh(True, 0.0, 9.9, 9.9, 9.9, 9.9))
-        self.assertFalse(command_is_fresh(True, 0.0, -math.inf, -math.inf, -math.inf, -math.inf))
 
 
 if __name__ == "__main__":

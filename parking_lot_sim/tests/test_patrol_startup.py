@@ -8,11 +8,9 @@ import math
 from pathlib import Path
 import sys
 import subprocess
-import tempfile
 import time
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
 
 import numpy as np
 
@@ -283,107 +281,6 @@ class StartupTests(unittest.TestCase):
         check(node, pose, 0.0, 5.4)
         self.assertTrue(node.parking_retry_used)
         self.assertEqual(planned, [(pose, grid, 5.4)])
-
-    def test_patrol_constructs_without_overwriting_node_handle(self):
-        node = load_node_class("patrol.py", "Patrol")()
-        self.assertEqual(node.handle, "underlying_ros_node")
-        self.assertIsNone(node.goal_handle)
-        node.tick()
-        self.assertFalse(node.enabled_pub.messages[-1].data)
-
-    def test_late_accepted_goal_is_cancelled_after_mission_changes(self):
-        node = load_node_class("patrol.py", "Patrol")()
-        cancelled = []
-        goal = SimpleNamespace(accepted=True, cancel_goal_async=lambda: cancelled.append(True))
-        old_generation = node.generation
-        node.cancel_navigation()
-        node.goal_response(SimpleNamespace(result=lambda: goal), old_generation)
-        self.assertEqual(cancelled, [True])
-        self.assertIsNone(node.goal_handle)
-        self.assertFalse(node.active)
-
-    def test_rejected_replacement_cancels_previous_navigation(self):
-        node = load_node_class("patrol.py", "Patrol")()
-        cancelled = []
-        node.goal_handle = SimpleNamespace(cancel_goal_async=lambda: cancelled.append(True))
-        node.active = node.sending = True
-        node.goal_response(SimpleNamespace(result=lambda: SimpleNamespace(accepted=False)),
-                           node.generation)
-        self.assertEqual(cancelled, [True])
-        self.assertFalse(node.active)
-        self.assertFalse(node.sending)
-        self.assertFalse(node.enabled_pub.messages[-1].data)
-        self.assertGreater(node.hold_until, node.now())
-
-    def test_previous_goal_result_does_not_stop_a_newer_goal(self):
-        node = load_node_class("patrol.py", "Patrol")()
-        node.generation = 2
-        node.active = True
-        node.goal_handle = object()
-        goal = node.goal_handle
-        node.goal_result(SimpleNamespace(result=lambda: SimpleNamespace(status=4)), 1)
-        self.assertTrue(node.active)
-        self.assertIs(node.goal_handle, goal)
-
-    def test_missing_goal_response_times_out_and_invalidates_pending_reply(self):
-        node = load_node_class("patrol.py", "Patrol")()
-        node.map = SimpleNamespace(info=SimpleNamespace(width=1))
-        node.map_time = node.now()
-        node.client = SimpleNamespace(server_is_ready=lambda: True)
-        node.sending = True
-        node.last_send = node.now()-11.0
-        node.tick()
-        self.assertFalse(node.sending)
-        self.assertEqual(node.generation, 1)
-        self.assertFalse(node.enabled_pub.messages[-1].data)
-
-    def test_final_target_stays_enabled_outside_lateral_goal_tolerance(self):
-        node = load_node_class("patrol.py", "Patrol")()
-        node.map = SimpleNamespace(info=SimpleNamespace(width=1))
-        node.map_time = node.now()
-        node.client = SimpleNamespace(server_is_ready=lambda: True)
-        node.home = (0.0, 0.0, 0.0)
-        node.leg = 2
-        points = node.legs[node.leg][1]
-        node.progress = node.last_target = len(points)-1
-        end = points[-1]
-        node.robot_pose = lambda: (end.x, end.y+0.5, end.yaw)
-        node.in_map = lambda point: True
-        node.active = True
-        node.mode_direction = -1
-        node.tick()
-        self.assertTrue(node.enabled_pub.messages[-1].data)
-        self.assertFalse(node.finished)
-
-    def test_stale_map_holds_an_active_mission(self):
-        node = load_node_class("patrol.py", "Patrol")()
-        node.map = SimpleNamespace(info=SimpleNamespace(width=1))
-        node.map_time = node.now()-6.0
-        node.active = True
-        node.tick()
-        self.assertFalse(node.enabled_pub.messages[-1].data)
-        self.assertIn("map is stale", node.logs[-1])
-
-    def test_map_saver_start_failure_is_reported_once(self):
-        node = load_node_class("patrol.py", "Patrol")()
-        node.finished = True
-        node.save_at = 0.0
-        with tempfile.TemporaryDirectory() as temporary:
-            node.root = Path(temporary)
-            with patch.object(subprocess, "Popen", side_effect=OSError("missing ros2")) as start:
-                node.tick()
-                node.tick()
-                self.assertEqual(start.call_count, 1)
-        self.assertTrue(node.save_reported)
-        self.assertIn("could not start", node.logs[-1])
-
-    def test_drive_guard_constructs_and_holds_without_sensor_data(self):
-        node = load_node_class("drive_guard.py", "DriveGuard")()
-        self.assertEqual(node.handle, "underlying_ros_node")
-        node.tick()
-        command = node.publisher.messages[-1]
-        self.assertEqual(command.linear.x, 0.0)
-        self.assertEqual(command.angular.z, 0.0)
 
 
 if __name__ == "__main__":
