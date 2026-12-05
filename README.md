@@ -55,6 +55,8 @@ python3 scripts/export_batch_csv.py results/batch/batch-*/summary.json > trials.
 
 Each attempt records the Git commit and whether tracked files had staged or unstaged changes at batch startup. Older summaries and source archives without Git metadata export with blank version fields.
 
+`outcome_wall_s` measures wall-clock time from launch to the observed result, failure or timeout. `elapsed_wall_s` also includes launcher shutdown. Older summaries export a blank `outcome_wall_s` field.
+
 ## Verify a run
 
 Run the scene and unit checks from `parking_lot_sim`.

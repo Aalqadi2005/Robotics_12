@@ -48,9 +48,11 @@ class BatchVersionTests(unittest.TestCase):
 
             legacy = project / "legacy.json"
             legacy.write_text(json.dumps([{k: v for k, v in outcomes[0].items()
-                                          if not k.startswith("git_")}]))
+                                          if not k.startswith("git_") and k != "outcome_wall_s"}]))
             output = subprocess.check_output([sys.executable, SCRIPTS / "export_batch_csv.py",
                                               summary, legacy], text=True)
             rows = list(csv.DictReader(io.StringIO(output)))
             self.assertEqual([r["git_commit"] for r in rows], [expected] * 4 + [""])
             self.assertEqual([r["git_tracked_changes"] for r in rows], ["True"] * 4 + [""])
+            self.assertEqual([r["outcome_wall_s"] for r in rows],
+                             [str(row["outcome_wall_s"]) for row in outcomes] + [""])

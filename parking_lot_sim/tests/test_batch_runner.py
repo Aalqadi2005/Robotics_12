@@ -24,7 +24,9 @@ mkdir -p "$dir"
 echo '{"status":"parked","reason":"standstill"}' > "$dir/result.json"
 exec sleep 60
 """
-        self.assertEqual(self.attempt(script)["status"], "parked")
+        outcome = self.attempt(script)
+        self.assertEqual(outcome["status"], "parked")
+        self.assertLess(outcome["outcome_wall_s"], outcome["elapsed_wall_s"])
 
     def test_launch_error(self):
         self.assertEqual(self.attempt("exit 2")["status"], "launch_error")

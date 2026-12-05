@@ -85,10 +85,12 @@ def run_case(project, folder, scenario, timeout, version=None):
     except (OSError, ValueError, KeyError, TypeError) as error:
         status, reason = "error", str(error)
     finally:
+        outcome_wall_s = round(time.monotonic() - start, 3)
         if process is not None:
             stop_group(process)
     outcome = dict(scenario=scenario, status=status, reason=reason, timeout_s=timeout,
-                   elapsed_wall_s=round(time.monotonic() - start, 3), directory=folder.name)
+                   elapsed_wall_s=round(time.monotonic() - start, 3), directory=folder.name,
+                   outcome_wall_s=outcome_wall_s)
     outcome.update(version if version is not None else git_version(project))
     (folder / "outcome.json").write_text(json.dumps(outcome, indent=2) + "\n")
     return outcome

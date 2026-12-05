@@ -8,6 +8,7 @@ import sys
 
 
 COLUMNS = ("directory", "scenario", "status", "reason", "elapsed_wall_s", "timeout_s")
+OPTIONAL_COLUMNS = ("git_commit", "git_tracked_changes", "outcome_wall_s")
 
 
 def main():
@@ -22,11 +23,11 @@ def main():
                 raise ValueError("expected a list of attempts")
             for outcome in outcomes:
                 row = [str(path.parent)] + [outcome[key] for key in COLUMNS]
-                rows.append(row + [outcome.get("git_commit"), outcome.get("git_tracked_changes")])
+                rows.append(row + [outcome.get(key) for key in OPTIONAL_COLUMNS])
         except (OSError, ValueError, TypeError, KeyError) as error:
             parser.error(f"{path}: {error}")
     writer = csv.writer(sys.stdout, lineterminator="\n")
-    writer.writerow(("batch", *COLUMNS, "git_commit", "git_tracked_changes"))
+    writer.writerow(("batch", *COLUMNS, *OPTIONAL_COLUMNS))
     writer.writerows(rows)
 
 
