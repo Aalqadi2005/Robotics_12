@@ -54,6 +54,25 @@ class WP1(unittest.TestCase):
                          "config/lot_design.json"):
                 self.assertEqual((tmp/name).read_bytes(), (ROOT/name).read_bytes(), f"{name}: regenerate the world")
 
+    def test_fully_occupied_world_matches_its_config(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            inputs = ("config/lot_design.json", "config/limo.json", "models/lot_assets/scene_template.sdf")
+            for name in inputs:
+                target = root / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / name, target)
+            (root / "worlds").mkdir()
+
+            generate_lot.generate(root, fully_occupied=True)
+
+            for name in ("worlds/fully_occupied.sdf", "config/fully_occupied_ground_truth.json"):
+                with self.subTest(name=name):
+                    output = root / name
+                    self.assertTrue(output.is_file(), f"Generator did not write {name}")
+                    self.assertTrue(output.read_bytes() == (ROOT / name).read_bytes(),
+                                    f"{name}: regenerate the fully occupied world")
+
     def test_fully_occupied_world(self):
         truth = json.loads((ROOT/"config/fully_occupied_ground_truth.json").read_text())
         world = ET.parse(ROOT/"worlds/fully_occupied.sdf").getroot().find("world")
