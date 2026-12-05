@@ -10,7 +10,7 @@ This checks the localisation chain in the integrated system: the Markov grid sea
 | --- | --- |
 | Seed offset | The deliberate start error (`localization_offset_*`), in metres and degrees |
 | Markov to PF | Time from the start of the Markov grid search to seeding the particle filter |
-| Markov estimate error | Error of the grid search's last estimate before it seeds the filter |
+| Markov estimate error | Error of the grid search's last estimate before it first seeds the filter |
 | Filter error at handover / at end | Error of the particle filter's own estimate, from the poses logged in `particle_tracking` events |
 | Relocalisations | How often the filter lost confidence and went back to the grid search |
 | Navigation pose RMSE | Error of the pose the car actually navigates on. This is the SLAM pose with a particle-filter correction of at most 0.12 m (`bounded_particle_alignment`), so it stays close to SLAM even when the filter is wrong |

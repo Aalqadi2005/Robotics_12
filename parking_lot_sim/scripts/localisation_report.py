@@ -174,7 +174,7 @@ def analyse(folder):
     tracking = [e for e in events if e.get("event") == "particle_tracking"]
     report = {
         "run": folder.name,
-        "status": result.get("status"),
+        "status": result.get("status") or "stopped",
         "seed_offset_m": math.hypot(offset[0], offset[1]) if offset else None,
         "seed_offset_deg": math.degrees(abs(offset[2])) if offset else None,
         "markov_started_s": started["sim_s"] if started else None,
@@ -205,8 +205,9 @@ def analyse(folder):
     if odom:
         report["odom_final_m"] = odom[-1]
     raw = raw_estimates(rows, events, truth, anchor) if truth else []
-    markov = [r for r in raw if r["stage"] == "markov"]
     particle = [r for r in raw if r["stage"] == "particle"]
+    handover = particle[0]["t"] if particle else math.inf
+    markov = [r for r in raw if r["stage"] == "markov" and r["t"] <= handover]
     if markov:
         report["markov_final_m"] = markov[-1]["error"]
     if particle:
