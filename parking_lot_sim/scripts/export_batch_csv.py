@@ -21,11 +21,12 @@ def main():
             if not isinstance(outcomes, list):
                 raise ValueError("expected a list of attempts")
             for outcome in outcomes:
-                rows.append([str(path.parent)] + [outcome[key] for key in COLUMNS])
+                row = [str(path.parent)] + [outcome[key] for key in COLUMNS]
+                rows.append(row + [outcome.get("git_commit"), outcome.get("git_tracked_changes")])
         except (OSError, ValueError, TypeError, KeyError) as error:
             parser.error(f"{path}: {error}")
     writer = csv.writer(sys.stdout, lineterminator="\n")
-    writer.writerow(("batch", *COLUMNS))
+    writer.writerow(("batch", *COLUMNS, "git_commit", "git_tracked_changes"))
     writer.writerows(rows)
 
 

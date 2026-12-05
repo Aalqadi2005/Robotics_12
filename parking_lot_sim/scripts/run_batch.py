@@ -16,6 +16,22 @@ PROJECT = Path(__file__).resolve().parents[1]
 SCENARIOS = ("overview", "S1", "S2", "S3", "S4", "S5", "S6")
 
 
+def git_version(project):
+    version = {"git_commit": None, "git_tracked_changes": None}
+
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=project, capture_output=True,
+                              text=True, check=True).stdout.strip()
+
+    try:
+        git("ls-files", "--error-unmatch", "--", "run_autonomous.sh")
+        version["git_commit"] = git("rev-parse", "--verify", "HEAD")
+        version["git_tracked_changes"] = bool(git("status", "--porcelain", "-uno"))
+    except (OSError, subprocess.CalledProcessError):
+        pass
+    return version
+
+
 def stop_group(process):
     for sig, grace in ((signal.SIGINT, 8), (signal.SIGTERM, 3), (signal.SIGKILL, 1)):
         try:
@@ -38,7 +54,7 @@ def mission_outcome(path):
     return status, reason
 
 
-def run_case(project, folder, scenario, timeout):
+def run_case(project, folder, scenario, timeout, version=None):
     folder.mkdir()
     root = folder / "mission"
     command = ["bash", str(project / "run_autonomous.sh"), "gui:=false", "rviz:=false",
@@ -73,6 +89,7 @@ def run_case(project, folder, scenario, timeout):
             stop_group(process)
     outcome = dict(scenario=scenario, status=status, reason=reason, timeout_s=timeout,
                    elapsed_wall_s=round(time.monotonic() - start, 3), directory=folder.name)
+    outcome.update(version if version is not None else git_version(project))
     (folder / "outcome.json").write_text(json.dumps(outcome, indent=2) + "\n")
     return outcome
 
@@ -91,10 +108,11 @@ def main():
     args.output.mkdir(parents=True, exist_ok=True)
     batch = Path(tempfile.mkdtemp(prefix="batch-", dir=args.output.resolve()))
     print(f"Batch results: {batch}", flush=True)
+    version = git_version(PROJECT)
     outcomes = []
     scenarios = chain.from_iterable(repeat(args.scenarios, args.repeat))
     for index, scenario in enumerate(scenarios, 1):
-        outcome = run_case(PROJECT, batch / f"{index:02}-{scenario}", scenario, args.timeout)
+        outcome = run_case(PROJECT, batch / f"{index:02}-{scenario}", scenario, args.timeout, version)
         outcomes.append(outcome)
         (batch / "summary.json").write_text(json.dumps(outcomes, indent=2) + "\n")
         print(f"{scenario}: {outcome['status']} ({outcome['reason']})", flush=True)

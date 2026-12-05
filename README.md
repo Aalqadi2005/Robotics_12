@@ -53,6 +53,8 @@ To export batch summaries to a single CSV with one row per attempt, run from `pa
 python3 scripts/export_batch_csv.py results/batch/batch-*/summary.json > trials.csv
 ```
 
+Each attempt records the Git commit and whether tracked files had staged or unstaged changes at batch startup. Older summaries and source archives without Git metadata export with blank version fields.
+
 ## Verify a run
 
 Run the scene and unit checks from `parking_lot_sim`.
